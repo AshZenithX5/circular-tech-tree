@@ -1,0 +1,24 @@
+plugins {
+    id 'java'
+}
+
+group = 'io.github.ashzenithx5'
+version = '0.1.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+    mavenCentral()
+    maven { url 'https://jitpack.io' }
+}
+
+dependencies {
+    compileOnly 'com.github.Anuken.Mindustry:core:v146'
+}
+
+jar {
+    archiveFileName = 'CircularTechTree.jar'
+}

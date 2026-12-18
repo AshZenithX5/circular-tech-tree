@@ -1,0 +1,9 @@
+{
+  "name": "circular-tech-tree",
+  "displayName": "Circular Tech Tree",
+  "author": "AshZenithX5",
+  "description": "Rearranges the Mindustry V7 research tree into a circular, radial layout.",
+  "version": "0.1.0",
+  "minGameVersion": 146,
+  "main": "io.github.ashzenithx5.circulartt.CircularTechTreeMod"
+}
