@@ -6,8 +6,8 @@ import arc.math.Mathf;
 import arc.struct.ObjectMap;
 import mindustry.Vars;
 import mindustry.content.TechTree.TechNode;
+import mindustry.game.EventType.ClientLoadEvent;
 import mindustry.game.EventType.ResearchEvent;
-import mindustry.game.EventType.Trigger;
 import mindustry.mod.Mod;
 import mindustry.ui.dialogs.ResearchDialog;
 import mindustry.ui.dialogs.ResearchDialog.TechTreeNode;
@@ -19,7 +19,11 @@ public class CircularTechTreeMod extends Mod{
 
     @Override
     public void init(){
-        Events.run(Trigger.draw, this::updateResearchLayout);
+        Events.on(ClientLoadEvent.class, event -> {
+            if(Vars.ui != null && Vars.ui.research != null){
+                Vars.ui.research.view.update(this::updateResearchLayout);
+            }
+        });
         Events.on(ResearchEvent.class, event -> layoutDirty = true);
     }
 
