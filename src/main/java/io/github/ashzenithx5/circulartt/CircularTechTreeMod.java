@@ -52,7 +52,6 @@ public class CircularTechTreeMod extends Mod{
         ObjectMap<Integer, ArrayList<TechTreeNode>> nodesByDepth = new ObjectMap<>();
         int maxDepth = countTree(root, 0, weights);
         assignAngles(root, 0, -Mathf.PI * 1.5f, Mathf.PI2, weights, anglesByNode, nodesByDepth);
-        spreadDepthAngles(nodesByDepth, anglesByNode);
 
         float[] radii = new float[maxDepth + 1];
         for(int depth = 1; depth <= maxDepth; depth++){
@@ -126,20 +125,6 @@ public class CircularTechTreeMod extends Mod{
             float childSpan = availableSpan * weights.get(child, 1) / totalWeight;
             assignAngles(child, depth + 1, cursor, childSpan, weights, anglesByNode, nodesByDepth);
             cursor += childSpan + gap;
-        }
-    }
-
-    private void spreadDepthAngles(ObjectMap<Integer, ArrayList<TechTreeNode>> nodesByDepth,
-                                   ObjectMap<TechTreeNode, Float> anglesByNode){
-        for(ArrayList<TechTreeNode> nodes : nodesByDepth.values()){
-            nodes.sort((first, second) ->
-                Float.compare(anglesByNode.get(first, 0f), anglesByNode.get(second, 0f))
-            );
-
-            float step = Mathf.PI2 / nodes.size();
-            for(int i = 0; i < nodes.size(); i++){
-                anglesByNode.put(nodes.get(i), -Mathf.PI * 0.5f + step * i);
-            }
         }
     }
 
