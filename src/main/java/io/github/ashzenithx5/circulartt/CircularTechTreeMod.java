@@ -2,12 +2,18 @@ package io.github.ashzenithx5.circulartt;
 
 import arc.Core;
 import arc.Events;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Lines;
 import arc.math.Mathf;
+import arc.scene.Group;
+import arc.scene.event.Touchable;
+import arc.scene.ui.layout.Scl;
 import arc.struct.ObjectMap;
 import mindustry.Vars;
 import mindustry.content.TechTree.TechNode;
 import mindustry.game.EventType.ClientLoadEvent;
 import mindustry.game.EventType.ResearchEvent;
+import mindustry.graphics.Pal;
 import mindustry.mod.Mod;
 import mindustry.ui.dialogs.ResearchDialog;
 import mindustry.ui.dialogs.ResearchDialog.TechTreeNode;
@@ -15,8 +21,12 @@ import mindustry.world.blocks.units.Reconstructor;
 import mindustry.world.blocks.units.UnitFactory;
 
 import java.util.ArrayList;
+
 public class CircularTechTreeMod extends Mod{
+    private final ObjectMap<TechTreeNode, TechTreeNode[]> treeLinks = new ObjectMap<>();
     private TechNode previousRoot;
+    private TechTreeNode capturedRoot;
+    private LinkRenderer linkRenderer;
     private boolean wasShown;
     private boolean layoutDirty = true;
 
@@ -45,7 +55,13 @@ public class CircularTechTreeMod extends Mod{
         boolean rootChanged = previousRoot != root.node;
         if(wasShown && !rootChanged && !layoutDirty) return;
 
-        groupUnitFactories(root);
+        if(capturedRoot != root){
+            groupUnitFactories(root);
+            treeLinks.clear();
+            captureLinks(root);
+            capturedRoot = root;
+            linkRenderer = new LinkRenderer(dialog);
+        }
 
         ObjectMap<TechTreeNode, Integer> weights = new ObjectMap<>();
         ObjectMap<TechTreeNode, Float> anglesByNode = new ObjectMap<>();
@@ -64,9 +80,17 @@ public class CircularTechTreeMod extends Mod{
         }
 
         positionTree(root, 0, anglesByNode, radii);
+        hideNativeLinks();
+        if(linkRenderer.parent != dialog.view){
+            dialog.view.addChildAt(0, linkRenderer);
+        }
 
         float extent = radii[maxDepth] + dialog.nodeSize / 2f;
         dialog.bounds.set(-extent, -extent, extent * 2f, extent * 2f);
+
+        if(!wasShown || rootChanged || layoutDirty){
+            updateNodeState(root);
+        }
 
         if(!wasShown || rootChanged){
             float availableWidth = Core.graphics.getWidth() * 0.8f;
@@ -94,6 +118,32 @@ public class CircularTechTreeMod extends Mod{
         }
     }
 
+    private void captureLinks(TechTreeNode node){
+        TechTreeNode[] children = node.children.clone();
+        treeLinks.put(node, children);
+        for(TechTreeNode child : children){
+            captureLinks(child);
+        }
+    }
+
+    private void hideNativeLinks(){
+        for(TechTreeNode node : treeLinks.keys()){
+            node.children = new TechTreeNode[0];
+        }
+    }
+
+    private void updateNodeState(TechTreeNode node){
+        boolean locked = node.node.content.locked();
+        if(!locked && (node.parent == null || node.parent.visible)) node.visible = true;
+        node.selectable = node.node.content.unlocked() ||
+            !node.node.objectives.contains(objective -> !objective.complete());
+
+        for(TechTreeNode child : treeLinks.get(node, new TechTreeNode[0])){
+            child.visible = !locked && node.visible;
+            updateNodeState(child);
+        }
+    }
+
     private boolean isUnitConstructor(TechTreeNode node){
         return node.node.content instanceof UnitFactory || node.node.content instanceof Reconstructor;
     }
@@ -101,7 +151,7 @@ public class CircularTechTreeMod extends Mod{
     private int countTree(TechTreeNode node, int depth, ObjectMap<TechTreeNode, Integer> weights){
         int weight = 0;
         int maxDepth = depth;
-        for(TechTreeNode child : node.children){
+        for(TechTreeNode child : treeLinks.get(node, new TechTreeNode[0])){
             maxDepth = Math.max(maxDepth, countTree(child, depth + 1, weights));
             weight += weights.get(child, 1);
         }
@@ -118,11 +168,12 @@ public class CircularTechTreeMod extends Mod{
         anglesByNode.put(node, angle);
         nodesByDepth.get(depth, ArrayList::new).add(node);
 
-        float gap = Math.min(0.06f, angleSpan / Math.max(node.children.length * 3f, 1f));
-        float availableSpan = Math.max(angleSpan - gap * node.children.length, 0f);
+        TechTreeNode[] children = treeLinks.get(node, new TechTreeNode[0]);
+        float gap = Math.min(0.06f, angleSpan / Math.max(children.length * 3f, 1f));
+        float availableSpan = Math.max(angleSpan - gap * children.length, 0f);
         int totalWeight = weights.get(node, 1);
         float cursor = startAngle;
-        for(TechTreeNode child : node.children){
+        for(TechTreeNode child : children){
             float childSpan = availableSpan * weights.get(child, 1) / totalWeight;
             assignAngles(child, depth + 1, cursor, childSpan, weights, anglesByNode, nodesByDepth);
             cursor += childSpan + gap;
@@ -166,8 +217,44 @@ public class CircularTechTreeMod extends Mod{
         node.x = Mathf.cos(angle) * radius;
         node.y = Mathf.sin(angle) * radius;
 
-        for(TechTreeNode child : node.children){
+        for(TechTreeNode child : treeLinks.get(node, new TechTreeNode[0])){
             positionTree(child, depth + 1, anglesByNode, radii);
+        }
+    }
+
+    private class LinkRenderer extends Group{
+        private final ResearchDialog dialog;
+
+        LinkRenderer(ResearchDialog dialog){
+            this.dialog = dialog;
+            touchable = Touchable.disabled;
+        }
+
+        @Override
+        public void draw(){
+            float offsetX = dialog.view.panX + dialog.view.getWidth() / 2f;
+            float offsetY = dialog.view.panY + dialog.view.getHeight() / 2f;
+            Draw.sort(true);
+
+            for(TechTreeNode parent : dialog.nodes){
+                if(!parent.visible) continue;
+
+                for(TechTreeNode child : treeLinks.get(parent, new TechTreeNode[0])){
+                    if(!child.visible) continue;
+
+                    boolean locked = parent.node.content.locked() || child.node.content.locked();
+                    Draw.z(locked ? 1f : 2f);
+                    Lines.stroke(Scl.scl(3f), locked ? Pal.gray : Pal.accent);
+                    Draw.alpha(parentAlpha);
+                    Lines.line(
+                        parent.x + offsetX, parent.y + offsetY,
+                        child.x + offsetX, child.y + offsetY
+                    );
+                }
+            }
+
+            Draw.sort(false);
+            Draw.reset();
         }
     }
 }
