@@ -15,12 +15,17 @@ import mindustry.game.EventType.ClientLoadEvent;
 import mindustry.game.EventType.ResearchEvent;
 import mindustry.graphics.Pal;
 import mindustry.mod.Mod;
+import mindustry.type.Category;
+import mindustry.type.SectorPreset;
+import mindustry.type.UnitType;
 import mindustry.ui.dialogs.ResearchDialog;
 import mindustry.ui.dialogs.ResearchDialog.TechTreeNode;
+import mindustry.world.Block;
 import mindustry.world.blocks.units.Reconstructor;
 import mindustry.world.blocks.units.UnitFactory;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 
 public class CircularTechTreeMod extends Mod{
     private final ObjectMap<TechTreeNode, TechTreeNode[]> treeLinks = new ObjectMap<>();
@@ -72,9 +77,9 @@ public class CircularTechTreeMod extends Mod{
         float[] radii = new float[maxDepth + 1];
         for(int depth = 1; depth <= maxDepth; depth++){
             int count = nodesByDepth.get(depth).size();
-            float nodeSpacing = dialog.nodeSize + 12f;
+            float nodeSpacing = dialog.nodeSize + 32f;
             float circumferenceRadius = count * nodeSpacing / Mathf.PI2;
-            float ringSpacing = dialog.nodeSize + 18f;
+            float ringSpacing = dialog.nodeSize + 36f;
             radii[depth] = Math.max(radii[depth - 1] + ringSpacing, circumferenceRadius);
             spreadRing(nodesByDepth.get(depth), anglesByNode, radii[depth], nodeSpacing);
         }
@@ -93,8 +98,8 @@ public class CircularTechTreeMod extends Mod{
         }
 
         if(!wasShown || rootChanged){
-            float availableWidth = Core.graphics.getWidth() * 0.8f;
-            float availableHeight = Core.graphics.getHeight() * 0.72f;
+            float availableWidth = Core.graphics.getWidth() * 0.9f;
+            float availableHeight = Core.graphics.getHeight() * 0.84f;
             float scale = Math.min(availableWidth, availableHeight) / (extent * 2f);
             dialog.view.setScale(Mathf.clamp(scale, 0.25f, 1f));
             dialog.view.panX = 0f;
@@ -109,8 +114,8 @@ public class CircularTechTreeMod extends Mod{
     }
 
     private void groupUnitFactories(TechTreeNode node){
-        java.util.Arrays.sort(node.children, (first, second) ->
-            Boolean.compare(isUnitConstructor(second), isUnitConstructor(first))
+        Arrays.sort(node.children, (first, second) ->
+            Integer.compare(categoryRank(first), categoryRank(second))
         );
 
         for(TechTreeNode child : node.children){
@@ -148,6 +153,24 @@ public class CircularTechTreeMod extends Mod{
         return node.node.content instanceof UnitFactory || node.node.content instanceof Reconstructor;
     }
 
+    private int categoryRank(TechTreeNode node){
+        if(node.node.content instanceof Block block){
+            Category category = block.category;
+            if(category == Category.distribution || category == Category.liquid) return 0;
+            if(category == Category.production || category == Category.crafting) return 1;
+            if(category == Category.power) return 2;
+            if(category == Category.units) return 3;
+            if(category == Category.turret || category == Category.defense) return 4;
+            if(category == Category.logic) return 5;
+            if(category == Category.effect) return 6;
+        }else if(node.node.content instanceof UnitType){
+            return 3;
+        }else if(node.node.content instanceof SectorPreset){
+            return 7;
+        }
+        return isUnitConstructor(node) ? 3 : 8;
+    }
+
     private int countTree(TechTreeNode node, int depth, ObjectMap<TechTreeNode, Integer> weights){
         int weight = 0;
         int maxDepth = depth;
@@ -169,14 +192,24 @@ public class CircularTechTreeMod extends Mod{
         nodesByDepth.get(depth, ArrayList::new).add(node);
 
         TechTreeNode[] children = treeLinks.get(node, new TechTreeNode[0]);
-        float gap = Math.min(0.06f, angleSpan / Math.max(children.length * 3f, 1f));
-        float availableSpan = Math.max(angleSpan - gap * children.length, 0f);
+        float[] gaps = new float[children.length];
+        float totalGap = 0f;
+        for(int i = 0; i < children.length; i++){
+            float gap = Math.min(0.025f, angleSpan / Math.max(children.length * 4f, 1f));
+            if(i < children.length - 1 && categoryRank(children[i]) != categoryRank(children[i + 1])){
+                gap += Math.min(0.24f, angleSpan / 12f);
+            }
+            gaps[i] = gap;
+            totalGap += gap;
+        }
+        float availableSpan = Math.max(angleSpan - totalGap, 0f);
         int totalWeight = weights.get(node, 1);
         float cursor = startAngle;
-        for(TechTreeNode child : children){
+        for(int i = 0; i < children.length; i++){
+            TechTreeNode child = children[i];
             float childSpan = availableSpan * weights.get(child, 1) / totalWeight;
             assignAngles(child, depth + 1, cursor, childSpan, weights, anglesByNode, nodesByDepth);
-            cursor += childSpan + gap;
+            cursor += childSpan + gaps[i];
         }
     }
 
@@ -244,7 +277,7 @@ public class CircularTechTreeMod extends Mod{
 
                     boolean locked = parent.node.content.locked() || child.node.content.locked();
                     Draw.z(locked ? 1f : 2f);
-                    Lines.stroke(Scl.scl(3f), locked ? Pal.gray : Pal.accent);
+                    Lines.stroke(Scl.scl(2.5f), locked ? Pal.gray : Pal.accent);
                     Draw.alpha(parentAlpha);
                     Lines.line(
                         parent.x + offsetX, parent.y + offsetY,
