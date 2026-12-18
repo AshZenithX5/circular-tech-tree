@@ -12,11 +12,29 @@ java {
 
 repositories {
     mavenCentral()
-    maven { url 'https://jitpack.io' }
 }
 
+def mindustryJar = layout.buildDirectory.file('dependencies/Mindustry.jar')
+
 dependencies {
-    compileOnly 'com.github.Anuken.Mindustry:core:v146'
+    compileOnly files(mindustryJar)
+}
+
+tasks.register('downloadMindustry') {
+    outputs.file(mindustryJar)
+    doLast {
+        def jarFile = mindustryJar.get().asFile
+        if (!jarFile.exists()) {
+            jarFile.parentFile.mkdirs()
+            new URL('https://github.com/Anuken/Mindustry/releases/download/v146/Mindustry.jar').withInputStream { input ->
+                jarFile.withOutputStream { output -> output << input }
+            }
+        }
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn tasks.named('downloadMindustry')
 }
 
 jar {
