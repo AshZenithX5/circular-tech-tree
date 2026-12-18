@@ -15,8 +15,6 @@ import mindustry.world.blocks.units.Reconstructor;
 import mindustry.world.blocks.units.UnitFactory;
 
 import java.util.ArrayList;
-import java.util.Collections;
-
 public class CircularTechTreeMod extends Mod{
     private TechNode previousRoot;
     private boolean wasShown;
@@ -51,28 +49,18 @@ public class CircularTechTreeMod extends Mod{
 
         ObjectMap<TechTreeNode, Integer> weights = new ObjectMap<>();
         ObjectMap<TechTreeNode, Float> anglesByNode = new ObjectMap<>();
-        ObjectMap<Integer, ArrayList<Float>> anglesByDepth = new ObjectMap<>();
+        ObjectMap<Integer, ArrayList<TechTreeNode>> nodesByDepth = new ObjectMap<>();
         int maxDepth = countTree(root, 0, weights);
-        assignAngles(root, 0, -Mathf.PI * 1.5f, Mathf.PI2, weights, anglesByNode, anglesByDepth);
+        assignAngles(root, 0, -Mathf.PI * 1.5f, Mathf.PI2, weights, anglesByNode, nodesByDepth);
+        spreadDepthAngles(nodesByDepth, anglesByNode);
 
         float[] radii = new float[maxDepth + 1];
         for(int depth = 1; depth <= maxDepth; depth++){
-            ArrayList<Float> angles = anglesByDepth.get(depth);
-            Collections.sort(angles);
-
-            float collisionRadius = 0f;
-            if(angles.size() > 1){
-                float minGap = Mathf.PI2 - angles.get(angles.size() - 1) + angles.get(0);
-                for(int i = 1; i < angles.size(); i++){
-                    minGap = Math.min(minGap, angles.get(i) - angles.get(i - 1));
-                }
-
-                float minimumSpacing = dialog.nodeSize + 28f;
-                collisionRadius = minimumSpacing / (2f * Mathf.sin(minGap / 2f));
-            }
-
-            float ringSpacing = dialog.nodeSize + 28f;
-            radii[depth] = Math.max(Math.max(depth * 105f, collisionRadius), radii[depth - 1] + ringSpacing);
+            int count = nodesByDepth.get(depth).size();
+            float nodeSpacing = dialog.nodeSize + 12f;
+            float circumferenceRadius = count * nodeSpacing / Mathf.PI2;
+            float ringSpacing = dialog.nodeSize + 18f;
+            radii[depth] = Math.max(radii[depth - 1] + ringSpacing, circumferenceRadius);
         }
 
         positionTree(root, 0, anglesByNode, radii);
@@ -98,7 +86,7 @@ public class CircularTechTreeMod extends Mod{
 
     private void groupUnitFactories(TechTreeNode node){
         java.util.Arrays.sort(node.children, (first, second) ->
-            Boolean.compare(isUnitConstructor(first), isUnitConstructor(second))
+            Boolean.compare(isUnitConstructor(second), isUnitConstructor(first))
         );
 
         for(TechTreeNode child : node.children){
@@ -124,11 +112,11 @@ public class CircularTechTreeMod extends Mod{
     private void assignAngles(TechTreeNode node, int depth, float startAngle, float angleSpan,
                               ObjectMap<TechTreeNode, Integer> weights,
                               ObjectMap<TechTreeNode, Float> anglesByNode,
-                              ObjectMap<Integer, ArrayList<Float>> anglesByDepth){
+                              ObjectMap<Integer, ArrayList<TechTreeNode>> nodesByDepth){
         float angle = (startAngle + angleSpan / 2f) % Mathf.PI2;
         if(angle < 0f) angle += Mathf.PI2;
         anglesByNode.put(node, angle);
-        anglesByDepth.get(depth, ArrayList::new).add(angle);
+        nodesByDepth.get(depth, ArrayList::new).add(node);
 
         float gap = Math.min(0.06f, angleSpan / Math.max(node.children.length * 3f, 1f));
         float availableSpan = Math.max(angleSpan - gap * node.children.length, 0f);
@@ -136,8 +124,22 @@ public class CircularTechTreeMod extends Mod{
         float cursor = startAngle;
         for(TechTreeNode child : node.children){
             float childSpan = availableSpan * weights.get(child, 1) / totalWeight;
-            assignAngles(child, depth + 1, cursor, childSpan, weights, anglesByNode, anglesByDepth);
+            assignAngles(child, depth + 1, cursor, childSpan, weights, anglesByNode, nodesByDepth);
             cursor += childSpan + gap;
+        }
+    }
+
+    private void spreadDepthAngles(ObjectMap<Integer, ArrayList<TechTreeNode>> nodesByDepth,
+                                   ObjectMap<TechTreeNode, Float> anglesByNode){
+        for(ArrayList<TechTreeNode> nodes : nodesByDepth.values()){
+            nodes.sort((first, second) ->
+                Float.compare(anglesByNode.get(first, 0f), anglesByNode.get(second, 0f))
+            );
+
+            float step = Mathf.PI2 / nodes.size();
+            for(int i = 0; i < nodes.size(); i++){
+                anglesByNode.put(nodes.get(i), -Mathf.PI * 0.5f + step * i);
+            }
         }
     }
 
