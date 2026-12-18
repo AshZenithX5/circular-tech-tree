@@ -60,6 +60,7 @@ public class CircularTechTreeMod extends Mod{
             float circumferenceRadius = count * nodeSpacing / Mathf.PI2;
             float ringSpacing = dialog.nodeSize + 18f;
             radii[depth] = Math.max(radii[depth - 1] + ringSpacing, circumferenceRadius);
+            spreadRing(nodesByDepth.get(depth), anglesByNode, radii[depth], nodeSpacing);
         }
 
         positionTree(root, 0, anglesByNode, radii);
@@ -68,7 +69,7 @@ public class CircularTechTreeMod extends Mod{
         dialog.bounds.set(-extent, -extent, extent * 2f, extent * 2f);
 
         if(!wasShown || rootChanged){
-            float availableWidth = Core.graphics.getWidth() * 0.85f;
+            float availableWidth = Core.graphics.getWidth() * 0.8f;
             float availableHeight = Core.graphics.getHeight() * 0.72f;
             float scale = Math.min(availableWidth, availableHeight) / (extent * 2f);
             dialog.view.setScale(Mathf.clamp(scale, 0.25f, 1f));
@@ -125,6 +126,36 @@ public class CircularTechTreeMod extends Mod{
             float childSpan = availableSpan * weights.get(child, 1) / totalWeight;
             assignAngles(child, depth + 1, cursor, childSpan, weights, anglesByNode, nodesByDepth);
             cursor += childSpan + gap;
+        }
+    }
+
+    private void spreadRing(ArrayList<TechTreeNode> nodes, ObjectMap<TechTreeNode, Float> anglesByNode,
+                            float radius, float minimumSpacing){
+        if(nodes.size() < 2) return;
+
+        nodes.sort((first, second) ->
+            Float.compare(anglesByNode.get(first, 0f), anglesByNode.get(second, 0f))
+        );
+
+        float minimumAngle = (float)(2d * Math.asin(Math.min(minimumSpacing / (2f * radius), 1f)));
+        float remainingAngle = Math.max(Mathf.PI2 - minimumAngle * nodes.size(), 0f);
+        float[] extraGaps = new float[nodes.size()];
+        float totalExtra = 0f;
+
+        for(int i = 0; i < nodes.size(); i++){
+            float current = anglesByNode.get(nodes.get(i), 0f);
+            float next = anglesByNode.get(nodes.get((i + 1) % nodes.size()), 0f);
+            float gap = next - current;
+            if(i == nodes.size() - 1) gap += Mathf.PI2;
+            extraGaps[i] = Math.max(gap - minimumAngle, 0f);
+            totalExtra += extraGaps[i];
+        }
+
+        float angle = anglesByNode.get(nodes.get(0), 0f);
+        for(int i = 0; i < nodes.size(); i++){
+            anglesByNode.put(nodes.get(i), angle % Mathf.PI2);
+            float proportionalExtra = totalExtra > 0f ? extraGaps[i] / totalExtra * remainingAngle : remainingAngle / nodes.size();
+            angle += minimumAngle + proportionalExtra;
         }
     }
 
